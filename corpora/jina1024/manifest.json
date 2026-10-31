@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "name": "jina1024",
+  "dims": 1024,
+  "metric": "cosine",
+  "document_count": 1000000,
+  "license_notes": "Jina v5-small model: CC-BY-NC-4.0; benchmark-only use. MS MARCO v2 passage redistribution and underlying content obligations have not been independently verified.",
+  "files": [
+    {
+      "source_file": "rally-msmarco-jina-documents-01.json.zst",
+      "source_url": "https://rally-tracks.elastic.co/msmarco-jina-10m-vector/jina-documents-01.json.zst",
+      "source_bytes": 17370657342,
+      "source_sha256": "b49bca3c74cd96bb2a7f47b1bbdc55428c95171060e4c51052d2efbc1af2a751"
+    },
+    {
+      "source_file": "rally-msmarco-jina-queries.json.bz2",
+      "source_url": "https://raw.githubusercontent.com/elastic/rally-tracks/2c4b5281ef82e5b98f291f9a16f572eed47bd0fd/msmarco-jina-10m-vector/queries.json.bz2",
+      "source_bytes": 67961127,
+      "source_sha256": "577ae3346350901a4d54dc9b03f241f34e8b7dfc04ccf831654d00aa2c0a632a"
+    }
+  ],
+  "vectors": {
+    "docs": {
+      "source_file": "rally-msmarco-jina-documents-01.json.zst",
+      "format": "jsonl",
+      "encoding": "json-array",
+      "source_dims": 1024,
+      "truncate": 1024,
+      "unit_norm": true,
+      "field": "emb"
+    },
+    "queries": {
+      "source_file": "rally-msmarco-jina-queries.json.bz2",
+      "format": "jsonl",
+      "encoding": "json-array",
+      "source_dims": 1024,
+      "truncate": 1024,
+      "unit_norm": true
+    }
+  }
+}

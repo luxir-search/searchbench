@@ -30,5 +30,6 @@
       "format": "jsonl",
       "encoding": "json-array"
     }
-  }
+  },
+  "document_count": 1000000
 }

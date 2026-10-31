@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "name": "openai3072",
+  "dims": 3072,
+  "metric": "ip",
+  "document_count": 999000,
+  "license_notes": "Supabase/dbpedia-openai-3-large-1M dataset license: MIT, as supplied by the dataset provider. OpenAI text-embedding-3-large embeddings of BeIR dbpedia-entity. Underlying content attribution and redistribution obligations have not been independently verified.",
+  "files": [
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-00.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_00.parquet",
+      "source_bytes": 684255592,
+      "source_sha256": "fc8b88ff56dbcd0be5d1bbfe9cdc23417392ca20351f627eb15ec70833c24d46"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-01.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_01.parquet",
+      "source_bytes": 679234220,
+      "source_sha256": "dd6f1ba1896f202dc8c1a33783175da17692d5b83e0e4a2bcfd1795fa71939e8"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-02.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_02.parquet",
+      "source_bytes": 684166237,
+      "source_sha256": "27336367b64406d9953783fddc7ab6624a28ab5b9c62df1022db137179bab526"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-03.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_03.parquet",
+      "source_bytes": 684335061,
+      "source_sha256": "0cab827af6206f79a374022c33b59fa2c1cced5e08fa9bd15572c8484215fb1a"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-04.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_04.parquet",
+      "source_bytes": 684103936,
+      "source_sha256": "0c0ce32f3f409abc09c9ce394346843914475574c076dc19d2c52c86bb1be299"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-05.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_05.parquet",
+      "source_bytes": 684137322,
+      "source_sha256": "ccf5f1663d5e1171f1a69b7a519db56025a461635d343aed09084e4877aabf65"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-06.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_06.parquet",
+      "source_bytes": 684319151,
+      "source_sha256": "dabd249c6f9188980e250d9ae0f26e277da7a5cd8bf020b9017c2d2b3c153fd4"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-07.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_07.parquet",
+      "source_bytes": 684288666,
+      "source_sha256": "f679b8a9b31ce0db09f1dd2d48172bfae585087f027385a594235c30b42bdb8b"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-08.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_08.parquet",
+      "source_bytes": 684038020,
+      "source_sha256": "d383d561b4a9fbe5e4600a5eea49602b67c0cdab84665d16b6ab18a21f4c23f6"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-09.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_09.parquet",
+      "source_bytes": 684292504,
+      "source_sha256": "03f871b1d85f9c18d7f55efb7df4ff9bac54ffdb1154fe34377a2f426636debe"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-10.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_10.parquet",
+      "source_bytes": 684397239,
+      "source_sha256": "6a06b30bafc9f8243ab92fbcd34a8fea104c7b98ca44abcc6a4deb90e14b05e8"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-11.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_11.parquet",
+      "source_bytes": 684211959,
+      "source_sha256": "7635364471d1eadda3196b6bd14aafbc51ed1771d61b4e3932312744a0228675"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-12.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_12.parquet",
+      "source_bytes": 684373046,
+      "source_sha256": "9c1add37158d554da45b55dd2d4dcb99134eea799973ad722e12d0939ec5261b"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-13.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_13.parquet",
+      "source_bytes": 684151897,
+      "source_sha256": "fe0cb13bd44ac7b6dc7ab5076dc00454ade87f3d432c75b3d836db6972f6604b"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-14.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_14.parquet",
+      "source_bytes": 684166371,
+      "source_sha256": "b4a80a3d33b30cf137b9084504257cbce45eeb57c7458655fa07dd8d80ec5ced"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-15.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_15.parquet",
+      "source_bytes": 684221413,
+      "source_sha256": "db0c522fe3872063fcc70092379985db8c0935a5343616cbc90c1c8fa4a2d28c"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-16.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_16.parquet",
+      "source_bytes": 684008437,
+      "source_sha256": "41044649e5ae3aa3c8dacbe2cf8a81484b5d9c144dc9a23832c5b04e4f2057bb"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-17.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_17.parquet",
+      "source_bytes": 684049382,
+      "source_sha256": "3c23ec542a6927015f6db22162ef8e33376cda6be70abb4443272346fbcdc806"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-18.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_18.parquet",
+      "source_bytes": 684060373,
+      "source_sha256": "2c92e3786e8d48086e73154325e0d674e1579adaf3d9d564a50bdfa32a4c9516"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-19.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_19.parquet",
+      "source_bytes": 683834093,
+      "source_sha256": "6c56bed6611795f34ef569afc161457bf8f664d282f6d5b40996ced787eb66ef"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-20.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_20.parquet",
+      "source_bytes": 684062028,
+      "source_sha256": "c63b9da2bd07f1ee1589dab119027a880946dffbd7142ffaca8e699e27088205"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-21.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_21.parquet",
+      "source_bytes": 683893516,
+      "source_sha256": "b28c4da3d839501ccc4b5333f117daa5539ae88d80694906c664f9c8bdfad463"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-22.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_22.parquet",
+      "source_bytes": 683986673,
+      "source_sha256": "7e064a22ee2f2f3043a2794496750b9d01614bc4629fe91e0b85b511f51f81b1"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-23.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_23.parquet",
+      "source_bytes": 683971401,
+      "source_sha256": "31146e17504648a43275669476a34ae1ba390f9a916bfff805ed38ecc7098515"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-24.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_24.parquet",
+      "source_bytes": 684044053,
+      "source_sha256": "30a69cdf1d6adef59c7ae1e569cf8990e24b537a1421898b9165e5c8594b8883"
+    },
+    {
+      "source_file": "supabase-dbpedia-openai-3-large-25.parquet",
+      "source_url": "https://huggingface.co/datasets/Supabase/dbpedia-openai-3-large-1M/resolve/7a37e770f07b5e22ae68786271320e60e3d3a321/dbpedia_openai_3_large_25.parquet",
+      "source_bytes": 683984182,
+      "source_sha256": "86db2e12f189768d7f23e1c79db848cde51c018f583777d5755bf2fbc6a65ad6"
+    }
+  ],
+  "vectors": {
+    "docs": {
+      "format": "parquet",
+      "source_files": [
+        "supabase-dbpedia-openai-3-large-00.parquet",
+        "supabase-dbpedia-openai-3-large-01.parquet",
+        "supabase-dbpedia-openai-3-large-02.parquet",
+        "supabase-dbpedia-openai-3-large-03.parquet",
+        "supabase-dbpedia-openai-3-large-04.parquet",
+        "supabase-dbpedia-openai-3-large-05.parquet",
+        "supabase-dbpedia-openai-3-large-06.parquet",
+        "supabase-dbpedia-openai-3-large-07.parquet",
+        "supabase-dbpedia-openai-3-large-08.parquet",
+        "supabase-dbpedia-openai-3-large-09.parquet",
+        "supabase-dbpedia-openai-3-large-10.parquet",
+        "supabase-dbpedia-openai-3-large-11.parquet",
+        "supabase-dbpedia-openai-3-large-12.parquet",
+        "supabase-dbpedia-openai-3-large-13.parquet",
+        "supabase-dbpedia-openai-3-large-14.parquet",
+        "supabase-dbpedia-openai-3-large-15.parquet",
+        "supabase-dbpedia-openai-3-large-16.parquet",
+        "supabase-dbpedia-openai-3-large-17.parquet",
+        "supabase-dbpedia-openai-3-large-18.parquet",
+        "supabase-dbpedia-openai-3-large-19.parquet",
+        "supabase-dbpedia-openai-3-large-20.parquet",
+        "supabase-dbpedia-openai-3-large-21.parquet",
+        "supabase-dbpedia-openai-3-large-22.parquet",
+        "supabase-dbpedia-openai-3-large-23.parquet",
+        "supabase-dbpedia-openai-3-large-24.parquet",
+        "supabase-dbpedia-openai-3-large-25.parquet"
+      ],
+      "column": [
+        "embedding",
+        "list",
+        "element"
+      ],
+      "encoding": "double-to-f32le",
+      "unit_norm": true,
+      "start": 0,
+      "count": 999000
+    },
+    "queries": {
+      "format": "parquet",
+      "source_files": [
+        "supabase-dbpedia-openai-3-large-00.parquet",
+        "supabase-dbpedia-openai-3-large-01.parquet",
+        "supabase-dbpedia-openai-3-large-02.parquet",
+        "supabase-dbpedia-openai-3-large-03.parquet",
+        "supabase-dbpedia-openai-3-large-04.parquet",
+        "supabase-dbpedia-openai-3-large-05.parquet",
+        "supabase-dbpedia-openai-3-large-06.parquet",
+        "supabase-dbpedia-openai-3-large-07.parquet",
+        "supabase-dbpedia-openai-3-large-08.parquet",
+        "supabase-dbpedia-openai-3-large-09.parquet",
+        "supabase-dbpedia-openai-3-large-10.parquet",
+        "supabase-dbpedia-openai-3-large-11.parquet",
+        "supabase-dbpedia-openai-3-large-12.parquet",
+        "supabase-dbpedia-openai-3-large-13.parquet",
+        "supabase-dbpedia-openai-3-large-14.parquet",
+        "supabase-dbpedia-openai-3-large-15.parquet",
+        "supabase-dbpedia-openai-3-large-16.parquet",
+        "supabase-dbpedia-openai-3-large-17.parquet",
+        "supabase-dbpedia-openai-3-large-18.parquet",
+        "supabase-dbpedia-openai-3-large-19.parquet",
+        "supabase-dbpedia-openai-3-large-20.parquet",
+        "supabase-dbpedia-openai-3-large-21.parquet",
+        "supabase-dbpedia-openai-3-large-22.parquet",
+        "supabase-dbpedia-openai-3-large-23.parquet",
+        "supabase-dbpedia-openai-3-large-24.parquet",
+        "supabase-dbpedia-openai-3-large-25.parquet"
+      ],
+      "column": [
+        "embedding",
+        "list",
+        "element"
+      ],
+      "encoding": "double-to-f32le",
+      "unit_norm": true,
+      "start": 999000,
+      "count": 1000
+    }
+  },
+  "source_row_count": 1000000
+}

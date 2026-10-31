@@ -26,6 +26,7 @@ transforms the pinned luceneutil Wikipedia corpus. It downloads a 5.87 GiB
 compressed artifact once and reuses the verified cache thereafter.
 
 Linux, Python 3.9 or newer, CMake, a C++20 compiler, and curl are required.
+The Jina zstd and OpenAI Parquet vector datasets require Python 3.14 or newer.
 The C++ dependencies are declared in `driver/vcpkg.json`. GnuPG is needed only
 to download OpenSearch.
 

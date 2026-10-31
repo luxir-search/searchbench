@@ -4,6 +4,8 @@ This benchmark measures Luxir bulk ingestion and one-segment approximate kNN sea
 OpenSearch and Elasticsearch remain future reference engines. All timed HTTP
 requests use the same native replay executable as the full-text baseline.
 Preparation uses Python's standard library and a standalone C++20 numeric tool.
+Jina zstd and OpenAI Parquet preparation require Python 3.14 or newer.
+No Python packages are required.
 
 ## Corpus and preparation
 
@@ -17,7 +19,14 @@ verification and `.sha256-ok` cache stamp check before use. The license note
 records the supplied English Wikipedia/Cohere derivation; upstream license
 terms, release identity and dump date have not been independently verified.
 
-`-s 100k` selects the first 100,000 document rows; `-s 1m` selects all 1M.
+`-s 100k` selects the first 100,000 document rows, `-s 500k` the first
+500,000 and `-s 1m` requests 1,000,000 rows. The benchmark selects the
+smaller of the requested prefix and the manifest's `document_count`, and
+records both counts in context and report. OpenAI3072 therefore uses 999,000
+documents at `-s 1m`. At 3072 dimensions a one-segment 1M index needs two
+12 GB vector copies during force-merge, more than a 31 GB tmpfs index root
+allows, so the 3072-dimensional measurements use `-s 500k`.
+Other limits, dimensions and query counts are validated rather than capped.
 Ids are zero-based decimal row ordinals. CSV quoting, embedded newlines and
 UTF-8 content survive the transform. The fields are id, title, text, url and
 embedding. Title and text are indexed with Luxir's Unicode-word/lowercase
@@ -36,6 +45,12 @@ posture. `--dataset` selects:
 | gist | TexMex GIST base/query fvecs | 960 | l2 | 100k or 1M / all 1000 |
 | miracl768 | Rally Cohere MIRACL English documents-01 | 768 | cosine | first 100k or 1M / first 1000 of 2863 |
 | nq1536 | Rally OpenAI NQ ada-002 base64 corpus | 1536 | cosine | first 100k or 1M / first 1000 of 3452 |
+| jina256 | Rally Jina v5-small MS MARCO v2, truncated | 256 | cosine | first 100k or 1M / first 1000 of 10k |
+| jina384 | same sources, truncated | 384 | cosine | first 100k or 1M / first 1000 of 10k |
+| jina512 | same sources, truncated | 512 | cosine | first 100k or 1M / first 1000 of 10k |
+| jina1024 | same sources, full dimensionality | 1024 | cosine | first 100k or 1M / first 1000 of 10k |
+| openai3072 | Supabase OpenAI text-embedding-3-large DBpedia | 3072 | ip | first 100k or 999k / last 1000 held out |
+
 
 Each `corpora/<id>/manifest.json` records cache filenames, source URLs, byte
 sizes and SHA-256 pins. TexMex archives come from
@@ -56,8 +71,7 @@ downloads.
 MIRACL uses cosine despite Rally declaring max_inner_product for these
 unnormalized multilingual-22-12 embeddings. Cosine reflects the intended
 user declaration and the earlier 768-dimensional measurement. Ada-002
-vectors are unit length and also declare cosine. Documents in these four
-sets contain only id and embedding. JSON sources stop after the requested
+vectors are unit length and also declare cosine. Documents in every non-Cohere dataset contain only id and embedding. JSON sources stop after the requested
 prefix; tar streams read only the required vector members. Each manifest
 describes its document and query stream format and encoding. NQ declares
 `base64-f32be` for document vectors and `unit_norm: true` for both streams;
@@ -66,6 +80,59 @@ must be finite and dimensionally valid; cosine vectors must be nonzero.
 GIST provides the high-dimensional descriptor corpus for probing unrotated
 PQ's weakness; `--codec pq-m120` gives 120 code bytes versus roughly 132
 bytes for 960-dimensional one-bit RaBitQ, while default L2 PQ caps m at 32.
+
+Jina uses `https://rally-tracks.elastic.co/msmarco-jina-10m-vector/jina-documents-01.json.zst`
+(the first 1M of 2.5M rows) and `msmarco-jina-10m-vector/queries.json.bz2`
+at the same Rally revision pinned above. Python's `compression.zstd` streams
+only the requested document prefix. Each variant has a self-contained manifest
+referencing the same two cache files. Pin them together to hash shared files once:
+
+```bash
+python3 python/pin_vector_sources.py --dataset jina256 jina384 jina512 jina1024
+```
+
+The 1024-dimensional Jina v5-small embeddings are Matryoshka-trained. Truncating
+them provides a controlled 256/384/512-dimensional bracket using the same
+corpus, model and queries, rather than confounding dimension with a different
+embedding family. Stream declarations validate `source_dims: 1024` and unit
+norm before retaining the manifest's `truncate` prefix. Truncated vectors must
+remain nonzero. They are stored as prefixes; cosine search and cosine truth
+both account for the new norms, equivalent to renormalizing the prefixes.
+Truth and preparation identities include the truncation. Jina v5-small's model
+license is CC-BY-NC-4.0; these datasets are for benchmark-only use. MS MARCO
+content redistribution and attribution obligations have not been independently
+verified.
+
+OpenAI3072 sources are the 26 `dbpedia_openai_3_large_<00..25>.parquet` files
+from `Supabase/dbpedia-openai-3-large-1M`, pinned to Hugging Face revision
+`7a37e770f07b5e22ae68786271320e60e3d3a321`. The dataset declares MIT; underlying
+DBpedia content obligations have not been independently verified. File order
+is manifest order. Documents are rows [0, 999000); queries are rows
+[999000, 1000000), with no overlap even when a smaller document prefix is used.
+The manifest declares IP and requires unit-length source vectors.
+
+```bash
+python3 python/pin_vector_sources.py --dataset openai3072
+scripts/run-vector.sh --dataset openai3072 -s 1m --prepare
+```
+
+Preparation reads only each Parquet file's embedding column chunk. Its strict
+stdlib reader supports the pinned subset: Compact Thrift metadata, Snappy,
+DOUBLE list elements, dictionary/PLAIN values, data pages v1/v2 and RLE/bit-packed
+hybrid levels. Null or empty lists/elements, unsupported encodings and malformed
+row shapes fail. The physical values are DOUBLE despite the dataset README's
+float32 description. They are converted to little-endian float32 with finite,
+unit-norm and per-row dimension checks; footer element counts must equal rows
+× 3072. Page-spanning lists and dictionary-to-PLAIN fallback are supported.
+The reader source participates in preparation identity.
+
+Two worker processes decode files by default; `SEARCHBENCH_PARQUET_WORKERS`
+sets a positive worker count. Submission is bounded and results are consumed
+in source order. Worker matrices and the combined document matrix live only
+in staging and are removed as they are consumed or after truth generation.
+Prepared query matrices remain with the published artifact. The cache holds
+only pinned Parquet source files; there is no separate conversion step or
+non-stdlib dependency.
 
 The numeric helper uses shortest round-tripping float32 decimals. Preparation
 streams CSV rows and vector JSON arrays without materializing the corpus in
@@ -91,11 +158,13 @@ CSV is verified for provenance but is not needed by queries.
 
 ## Feed and maintenance
 
-The default schema leaves `ann` at its IVF+PQ defaults. `--codec rabitq`
-declares `ann: {"codec":"rabitq"}`, and `--codec rabitqN` also sets
-`rabitq.bits: N` (1 to 9). Each codec has a separate dataset identity.
-`--codec pq-mN` explicitly sets `ann.pq.m`; N must be positive and divide
-the dimensionality. No other codec/training/quantization settings are changed.
+`--codec default` (the default) leaves `ann` empty, so the engine's own
+defaults apply. `--codec pq` declares `ann: {"codec":"pq"}` and `--codec
+pq-mN` also sets `ann.pq.m`; N must be positive and divide the
+dimensionality. `--codec rabitq` declares `ann: {"codec":"rabitq"}` with
+automatic bits, and `--codec rabitqN` also sets `rabitq.bits: N` (1 to 9).
+Each codec has a separate dataset identity. No other codec, training or
+quantization settings are changed.
 
 After schema installation an empty commit selects the concrete overlay name
 `vec.embedding`. This activates merge-time builds before ingestion, including

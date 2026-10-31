@@ -18,11 +18,13 @@ from corpus_cache import verify_file, sha256
 
 class VectorTests(unittest.TestCase):
     def test_schema(self):
-        for codec in ('pq', 'rabitq', 'rabitq4'):
+        for codec in ('default', 'pq', 'rabitq', 'rabitq4'):
             schema = luxir_vector_schema(codec)['fields']
             self.assertEqual(schema['embedding']['metric'], 'ip')
             self.assertEqual(schema['embedding']['dims'], 1024)
             self.assertEqual(schema['url']['index'], 'none')
+        self.assertEqual(luxir_vector_schema('default')['fields']['embedding']['ann'], {})
+        self.assertEqual(luxir_vector_schema('pq')['fields']['embedding']['ann'], {'codec': 'pq'})
         self.assertEqual(luxir_vector_schema('rabitq4')['fields']['embedding']['ann'],
                          {'codec': 'rabitq', 'rabitq': {'bits': 4}})
         for codec in ('rabitq0', 'rabitq10', 'rabitqx', 'hnsw'):

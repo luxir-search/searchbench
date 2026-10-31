@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import struct
+import sys
 import subprocess
 import tarfile
 import tempfile
@@ -15,7 +16,7 @@ from corpus_cache import sha256, verify_file
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / 'driver/build/vector_tool'
 
-DATASETS = ('cohere', 'sift', 'gist', 'miracl768', 'nq1536')
+DATASETS = ('cohere', 'sift', 'gist', 'miracl768', 'nq1536', 'jina256', 'jina384', 'jina512', 'jina1024', 'openai3072')
 
 
 def dataset_manifest(dataset):
@@ -54,7 +55,17 @@ def checked_vector(vector, dims, metric):
 
 
 def json_vectors(path, count, dims, metric, spec):
-    opener = bz2.open if path.suffix == '.bz2' else open
+    if path.suffix == '.zst':
+        if sys.version_info < (3, 14):
+            raise RuntimeError('zstd vector preparation requires Python 3.14 or newer')
+        from compression import zstd
+        opener = zstd.open
+    else:
+        opener = bz2.open if path.suffix == '.bz2' else open
+    source_dims = spec.get('source_dims', dims)
+    truncate = spec.get('truncate', source_dims)
+    if not isinstance(truncate, int) or not 0 < truncate <= source_dims or truncate != dims:
+        raise ValueError('invalid vector truncation/dimensions')
     with opener(path, 'rt', encoding='utf-8') as source:
         for _ in range(count):
             line = source.readline()
@@ -65,16 +76,17 @@ def json_vectors(path, count, dims, metric, spec):
             encoding = spec['encoding']
             if encoding == 'base64-f32be':
                 raw = base64.b64decode(vector, validate=True)
-                if len(raw) != dims * 4:
+                if len(raw) != source_dims * 4:
                     raise ValueError('invalid base64 vector length')
-                vector = struct.unpack('>' + 'f' * dims, raw)
+                vector = struct.unpack('>' + 'f' * source_dims, raw)
             elif encoding != 'json-array':
                 raise ValueError(f'unsupported JSON vector encoding: {encoding}')
+            raw = checked_vector(vector, source_dims, metric)
             if spec.get('unit_norm'):
                 norm = math.sqrt(sum(v*v for v in vector))
                 if not .99 < norm < 1.01:
                     raise ValueError(f'vector norm {norm}; expected unit norm')
-            yield checked_vector(vector, dims, metric)
+            yield raw if truncate == source_dims else checked_vector(vector[:truncate], dims, metric)
 
 
 def fvecs(source, count, dims):
@@ -89,9 +101,19 @@ def fvecs(source, count, dims):
 
 
 def preparation_identity(dataset, rows, nq=1000):
-    return {'dataset': dataset, 'rows': rows, 'nq': nq,
+    identity = {'dataset': dataset, 'rows': rows, 'nq': nq,
             'manifest': dataset_manifest(dataset), 'transform': sha256(Path(__file__)),
             'tool_source': sha256(ROOT / 'driver/vector_tool.cpp'), 'tool_binary': sha256(TOOL)}
+    if any(s['format'] == 'parquet' for s in identity['manifest']['vectors'].values()):
+        identity['parquet_reader'] = sha256(ROOT / 'python/parquet_vectors.py')
+    return identity
+
+
+def document_rows(requested, manifest):
+    available = manifest['document_count']
+    if not isinstance(available, int) or available < 100 or requested < 100:
+        raise ValueError('invalid document count')
+    return min(requested, available)
 
 
 def prepared_directory(identity):
@@ -102,6 +124,9 @@ def prepared_directory(identity):
 def materialize_vectors(manifest, stage, rows, nq):
     """Use raw cache matrices in place; normalize other streams into staging."""
     cache = ROOT / 'corpus/cache'
+    if any(spec['format'] == 'parquet' for spec in manifest['vectors'].values()):
+        from parquet_vectors import materialize_parquet
+        return materialize_parquet(manifest, cache, stage, rows, nq)
     paths, archives = {}, {}
     for role, count in [('docs', rows), ('queries', nq)]:
         spec = manifest['vectors'][role]
@@ -177,6 +202,12 @@ def prepare(rows, nq=1000, dataset='cohere'):
     if not TOOL.exists() or TOOL.stat().st_mtime_ns < (ROOT / 'driver/vector_tool.cpp').stat().st_mtime_ns:
         raise RuntimeError('rebuild vector_tool')
     manifest = dataset_manifest(dataset)
+    if sys.version_info < (3, 14) and any(
+            s['format'] == 'parquet' or s.get('source_file', '').endswith('.zst')
+            for s in manifest['vectors'].values()):
+        raise RuntimeError('this dataset requires Python 3.14 or newer')
+    if rows > manifest['document_count']:
+        raise ValueError('requested rows exceed document count')
     cache = ROOT / 'corpus/cache'
     for entry in manifest['files']:
         if entry['source_sha256'] is None or entry['source_bytes'] is None:

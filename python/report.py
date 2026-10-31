@@ -622,6 +622,7 @@ def render_vector_report(out, cells, feed, merge, context):
     """Render the vector task board separately from exact-count text tasks."""
     lines = [f"# {context.get('dataset', 'cohere').capitalize()} vector workload", '',
              f"Dimensions: {context.get('dims', 1024)}; metric: {context.get('metric', 'ip')}", '',
+             f"Documents: {context.get('rows', 'unrecorded')}; requested: {context.get('requested_rows', 'unrecorded')}", '',
              'Functional smoke; timings are diagnostic only.' if context['functional_smoke'] else
              f"Luxir one-segment {context.get('metric', 'ip')} search; recall from exhaustive independent ground truth.", '',
              f'Binary: `{context["binary"]["path"]}`',

@@ -66,7 +66,7 @@ class DatasetTests(unittest.TestCase):
             queries.write_bytes(struct.pack('<4f', 1, 0, 0, 1))
             text = cache / 'docs.csv'
             text.write_text('wiki_id,paragraph_count,paragraph_id,title,text,url\n' + 'x,1,1,title,body,url\n' * 100)
-            manifest = {'dims': 2, 'metric': 'ip', 'extra_csv': text.name,
+            manifest = {'dims': 2, 'metric': 'ip', 'document_count': 100, 'extra_csv': text.name,
                         'files': [{'source_file': p.name, 'source_bytes': p.stat().st_size,
                                    'source_sha256': sha256(p)} for p in (docs, queries, text)],
                         'vectors': {role: {'source_file': p.name, 'format': 'raw', 'encoding': 'f32le'}
@@ -90,7 +90,7 @@ class DatasetTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'hash mismatch'):
                     datasets.prepare(100, 2)
                 # A failed new prefix never publishes a directory or leaves staging.
-                with self.assertRaisesRegex(ValueError, 'raw vector shape'):
+                with self.assertRaisesRegex(ValueError, 'document count'):
                     datasets.prepare(101, 2)
                 self.assertFalse(datasets.prepared_directory(datasets.preparation_identity('cohere', 101, 2)).exists())
                 self.assertEqual(list((root / 'corpus').glob('*.part-*')), [])
@@ -103,3 +103,56 @@ class DatasetTests(unittest.TestCase):
             self.assertEqual(list(json_vectors(p, 1, 2, 'cosine', spec)), [struct.pack('<2f', 3, 4)])
             with self.assertRaisesRegex(ValueError, 'unit norm'):
                 list(json_vectors(p, 1, 2, 'cosine', dict(spec, unit_norm=True)))
+
+    def test_document_cap(self):
+        manifest = datasets.dataset_manifest('openai3072')
+        self.assertEqual(datasets.document_rows(1000000, manifest), 999000)
+        self.assertEqual(datasets.document_rows(100000, manifest), 100000)
+        self.assertEqual(datasets.document_rows(10000, manifest), 10000)
+        self.assertEqual(datasets.document_rows(1000000, datasets.dataset_manifest('jina256')), 1000000)
+        with self.assertRaises(ValueError):
+            datasets.document_rows(0, manifest)
+        with self.assertRaises(ValueError):
+            datasets.prepare(100, 1001, 'openai3072')
+
+    @unittest.skipUnless(TOOL.exists(), 'build vector_tool')
+    def test_zstd_truncation_and_truth(self):
+        from compression import zstd
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            source = p/'docs.json.zst'
+            with zstd.open(source, 'wt') as out:
+                out.write('{"emb":[1,0,10]}\n{"emb":[0,1,0]}\ninvalid trailing record\n')
+            query = p/'query.json'
+            query.write_text('[0,1,10]\n')
+            spec = {'encoding':'json-array','source_dims':3,'truncate':2,'field':'emb'}
+            docs = list(json_vectors(source,2,2,'cosine',spec))
+            self.assertEqual(docs,[struct.pack('<2f',1,0),struct.pack('<2f',0,1)])
+            (p/'d').write_bytes(b''.join(docs))
+            (p/'q').write_bytes(b''.join(json_vectors(query,1,2,'cosine',{k:v for k,v in spec.items() if k!='field'})))
+            result = subprocess.check_output([str(TOOL),'truth',str(p/'d'),'2','2',str(p/'q'),'1','2','1','cosine'])
+            self.assertEqual(json.loads(result),[['1','0']])
+            # The discarded coordinates reverse the order for the full vectors.
+            (p/'d').write_bytes(struct.pack('<6f',1,0,10,0,1,0))
+            (p/'q').write_bytes(struct.pack('<3f',0,1,10))
+            result = subprocess.check_output([str(TOOL),'truth',str(p/'d'),'2','3',str(p/'q'),'1','2','1','cosine'])
+            self.assertEqual(json.loads(result),[['0','1']])
+            manifest={'vectors':{'docs':dict(spec,format='jsonl')}}
+            with patch.object(datasets,'dataset_manifest',return_value=manifest):
+                first=datasets.prepared_directory(datasets.preparation_identity('fixture',100))
+                manifest['vectors']['docs']['truncate']=1
+                second=datasets.prepared_directory(datasets.preparation_identity('fixture',100))
+                self.assertNotEqual(first,second)
+            for bad in (dict(spec,truncate=4),dict(spec,source_dims=4),dict(spec,truncate=0)):
+                with self.assertRaises(ValueError):list(json_vectors(source,2,2,'cosine',bad))
+            with self.assertRaises(ValueError):
+                list(json_vectors(query,1,2,'cosine',{'encoding':'json-array','source_dims':3,'truncate':2,'unit_norm':True}))
+
+    def test_report_document_count(self):
+        from report import render_vector_report
+        with tempfile.TemporaryDirectory() as tmp:
+            context={'dataset':'openai3072','dims':3072,'metric':'ip','rows':999000,
+                     'requested_rows':1000000,'functional_smoke':True,'feed_reused':False,
+                     'binary':{'path':'fixture','sha256':'fixture'}}
+            render_vector_report(Path(tmp),[],None,{'elapsed_s':0},context)
+            self.assertIn('Documents: 999000; requested: 1000000', (Path(tmp)/'REPORT.md').read_text())

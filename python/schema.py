@@ -131,11 +131,13 @@ def luxir_schema(points):
 
 
 def vector_ann(codec):
-    """PQ defaults/explicit m, or RaBitQ defaults/explicit bits."""
+    """Engine defaults, PQ with automatic/explicit m, or RaBitQ with automatic/explicit bits."""
+    if codec == "default":
+        return {}
     if codec.startswith("pq-m") and codec[4:].isdigit() and int(codec[4:]) > 0:
         return {"codec": "pq", "pq": {"m": int(codec[4:])}}
     if codec == "pq":
-        return {}
+        return {"codec": "pq"}
     if codec == "rabitq":
         return {"codec": "rabitq"}
     bits = codec.removeprefix("rabitq")

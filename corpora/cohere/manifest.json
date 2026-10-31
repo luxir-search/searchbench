@@ -43,5 +43,6 @@
       "format": "raw",
       "encoding": "f32le"
     }
-  }
+  },
+  "document_count": 1000000
 }

@@ -23,5 +23,6 @@
       "format": "tar-fvecs",
       "member": "gist/gist_query.fvecs"
     }
-  }
+  },
+  "document_count": 1000000
 }

@@ -201,7 +201,7 @@ def main():
                         help="points index on numeric fields (default: "
                              "$SEARCHBENCH_NUMERIC_POINTS, else none); see schema.py")
     parser.add_argument("--vector-dataset", default="cohere")
-    parser.add_argument("--vector-codec", help="pq, pq-mN, rabitq or rabitqN; see schema.py")
+    parser.add_argument("--vector-codec", help="default, pq, pq-mN, rabitq or rabitqN; see schema.py")
     parser.add_argument("--optimize", action="store_true")
     args = parser.parse_args()
     if args.streams < 1:

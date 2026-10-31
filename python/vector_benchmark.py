@@ -26,7 +26,7 @@ from results_io import load_result, write_context
 from sampler import ProcSampler
 from schema import luxir_vector_schema, index_layout_version
 from topology_probe import index_topology, assert_quiescent_topology
-from vector_datasets import ROOT, TOOL, recall_at_k, prepare, dataset_manifest, DATASETS
+from vector_datasets import ROOT, TOOL, recall_at_k, prepare, dataset_manifest, document_rows, DATASETS
 
 
 def save(path, value):
@@ -41,11 +41,11 @@ def cpu(pid):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--dataset', choices=DATASETS, default='cohere')
-    parser.add_argument('-s', choices=('100k', '1m'), default='100k')
+    parser.add_argument('-s', choices=('100k', '500k', '1m'), default='100k')
     parser.add_argument('--outdir', type=Path)
     parser.add_argument('--prepare', action='store_true')
     parser.add_argument('--smoke', action='store_true')
-    parser.add_argument('--codec', default='pq', help='pq, pq-mN (subquantizers), rabitq or rabitqN (bits per dimension)')
+    parser.add_argument('--codec', default='default', help='default, pq, pq-mN (subquantizers), rabitq or rabitqN (bits per dimension)')
     parser.add_argument('--refeed', action='store_true')
     parser.add_argument('--duration', type=float, default=20)
     parser.add_argument('--repetitions', type=int, default=2)
@@ -79,7 +79,8 @@ def main():
         def terminate(signum, frame):
             raise KeyboardInterrupt('terminated')
         signal.signal(signal.SIGTERM, terminate)
-    rows = 10000 if args.smoke else {'100k': 100000, '1m': 1000000}[args.s]
+    requested_rows = 10000 if args.smoke else {'100k': 100000, '500k': 500000, '1m': 1000000}[args.s]
+    rows = document_rows(requested_rows, dataset_manifest(args.dataset))
     if not TOOL.exists():
         raise RuntimeError('build driver/build/vector_tool before preparation')
     corpus, digest, queries, truth, truth_path = prepare(rows, dataset=args.dataset)
@@ -160,6 +161,7 @@ def main():
         server_cpus, client_cpus = current_cpu_sets()
         client_cores = os.environ.get('CLIENT_CORES', format_cpu_list(client_cpus))
         context = {'engine': 'luxir', 'workload': args.dataset + '-vector', 'dataset': args.dataset,
+                   'rows': rows, 'requested_rows': requested_rows,
                    'dims': dataset_manifest(args.dataset)['dims'], 'metric': dataset_manifest(args.dataset)['metric'], 'functional_smoke': args.smoke,
                    'binary': binary_info, 'host': host_config(pid), 'session': server_session(pid),
                    'startup': process_startup_config('luxir', pid), 'identity': identity,

@@ -32,5 +32,6 @@
       "encoding": "json-array",
       "unit_norm": true
     }
-  }
+  },
+  "document_count": 1000000
 }
