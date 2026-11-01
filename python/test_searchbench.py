@@ -21,7 +21,8 @@ from datasets import dataset_name
 from driver import (file_sha256, make_workload, materialize_workload,
                     resolve_running_binary, server_config)
 from feed_luxir import ALLOW_DUPS_LINE, feed_topology, range_blocks, stream_records
-from feed_rest import MAPPINGS, bulk_chunks, feed_topology as feed_rest_topology
+from feed_rest import (MAPPINGS, bulk_chunks, BulkSender,
+                       feed_topology as feed_rest_topology)
 from installs import (PROVENANCE_FILE, check_served_version, engine_install,
                       version_label)
 from import_luceneutil_queries import (REGEX_TASKS, escape_pattern, escape_term,
@@ -1541,6 +1542,58 @@ class EngineInstallTest(unittest.TestCase):
                         return_value=("12272", self.BUILD["commit"])):
             self.assertFalse(grid.engine_build_matches(release_cell, "opensearch"))
             self.assertTrue(grid.engine_build_matches(build_cell, "opensearch"))
+
+
+class BulkSenderTest(unittest.TestCase):
+    def serve(self, bodies):
+        """A stub _bulk endpoint answering `bodies` in turn; records each
+        request's client port and body."""
+        seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                seen.append((self.client_address[1], body))
+                payload = bodies[len(seen) - 1]
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        send = BulkSender("127.0.0.1", server.server_address[1], timeout=10)
+        self.addCleanup(send.__exit__, None, None, None)
+        return send, seen
+
+    def test_clean_responses_reuse_one_connection(self):
+        item = {"index": {"_id": "a", "status": 201}}
+        send, seen = self.serve([
+            json.dumps({"errors": False, "took": 7, "items": [item]},
+                       separators=(",", ":")).encode(),
+            json.dumps({"took": 9, "errors": False, "items": [item]},
+                       separators=(",", ":")).encode(),
+            # Not the compact shape: parsed instead.
+            json.dumps({"took": 4, "errors": False, "items": [item]}).encode(),
+        ])
+        self.assertEqual([send(b"x\n"), send(b"y\n"), send(b"z\n")], [7, 9, 4])
+        self.assertEqual([body for _, body in seen], [b"x\n", b"y\n", b"z\n"])
+        self.assertEqual(len({port for port, _ in seen}), 1)
+
+    def test_failed_item_raises(self):
+        send, _ = self.serve([json.dumps({"took": 3, "errors": True, "items": [
+            {"index": {"_id": "a", "status": 201}},
+            {"create": {"_id": "b", "status": 400, "error": {"type": "mapper_parsing_exception"}}},
+        ]}, separators=(",", ":")).encode()])
+        with self.assertRaisesRegex(RuntimeError, "mapper_parsing_exception"):
+            send(b"x\n")
 
 
 class AllocatorSamplerTest(unittest.TestCase):

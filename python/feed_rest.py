@@ -2,12 +2,14 @@
 """Create and stream-feed a one-shard OpenSearch or Elasticsearch index."""
 
 import argparse
+import http.client
 import json
+import re
 import threading
 import time
 
 from adapters import make_adapter
-from http_sync import request_bytes, request_json
+from http_sync import request_json
 from schema import (BODY_FIELD, ID_FIELD, NUMERIC_POINTS_SETTINGS, REST_BODY_MAPPING,
                     REST_ID_MAPPING, numeric_points_setting, numeric_posture,
                     rest_numeric_mapping)
@@ -108,6 +110,67 @@ def bulk_chunks_from_stream(source, index, docs_per_chunk, document_limit=None,
 def bulk_chunks(path, index, docs_per_chunk):
     with open(path, "rb") as source:
         yield from bulk_chunks_from_stream(source, index, docs_per_chunk)
+
+
+# A clean _bulk response's opening: both engines lead with took and errors
+# (in either order) before the items.
+CLEAN_BULK_HEAD = re.compile(
+    rb'\{(?:"took":(\d+),"errors":false|"errors":false,"took":(\d+))[,}]')
+
+
+class BulkSender:
+    """A send_bulk for send_chunks: POST one _bulk body, raise on any failed
+    item, return the response's took. Use it as a context manager; leaving
+    closes its connections.
+
+    Each worker thread keeps one keep-alive connection, and a response that
+    opens with errors:false is not parsed. Both for the reason
+    bulk_chunks_from_stream splices: the feeder is one Python process, and a
+    new connection per request plus a json.loads of every response (about
+    190 KB for 1,000 items) is GIL time that grows with the request rate.
+    A response of any other shape is parsed, so failures still surface."""
+
+    def __init__(self, host, port, timeout=300, headers=None):
+        self.host, self.port, self.timeout = host, port, timeout
+        self.headers = {"Content-Type": "application/x-ndjson", "Accept": "application/json"}
+        self.headers.update(headers or {})
+        self.local = threading.local()
+        self.lock = threading.Lock()
+        self.connections = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        with self.lock:
+            for conn in self.connections:
+                conn.close()
+            self.connections.clear()
+
+    def __call__(self, chunk):
+        conn = getattr(self.local, "conn", None)
+        if conn is None:
+            conn = self.local.conn = http.client.HTTPConnection(
+                self.host, self.port, timeout=self.timeout)
+            with self.lock:
+                self.connections.append(conn)
+        # No retry on a dropped connection: the documents carry no _id, so a
+        # resend after a lost response could index them twice.
+        conn.request("POST", "/_bulk", body=chunk, headers=self.headers)
+        response = conn.getresponse()
+        raw = response.read()
+        if not 200 <= response.status < 300:
+            raise RuntimeError(f"HTTP {response.status} POST /_bulk: "
+                               f"{raw[:2000].decode(errors='replace')}")
+        clean = CLEAN_BULK_HEAD.match(raw)
+        if clean:
+            return int(clean.group(1) or clean.group(2))
+        parsed = json.loads(raw)
+        if parsed.get("errors"):
+            failures = [item for item in parsed.get("items", [])
+                        if next(iter(item.values()), {}).get("status", 200) >= 300]
+            raise RuntimeError(f"bulk failures: {failures[:3]}")
+        return parsed.get("took", 0)
 
 
 def send_chunks(chunks, clients, send_bulk, flush_every=0, flush=None):
@@ -370,29 +433,21 @@ def main():
         mappings["settings"].update(json.loads(args.settings))
     request_json(args.host, port, "PUT", f"/{args.index}", mappings, headers=headers)
     started = time.monotonic()
-    def send_bulk(chunk):
-        response = request_bytes(args.host, port, "POST", "/_bulk", chunk,
-                                 "application/x-ndjson", timeout=300, headers=headers)
-        if response.get("errors"):
-            failures = [item for item in response.get("items", [])
-                        if item.get("index", {}).get("status", 200) >= 300]
-            raise RuntimeError(f"bulk failures: {failures[:3]}")
-        return response.get("took", 0)
-
     if args.flush_every and args.clients > 1:
         raise SystemExit("--flush-every requires --clients 1 (deterministic boundaries)")
     boundaries = None
     try:
-        if topology:
-            state, boundaries = feed_topology(args, topology, send_bulk)
-        else:
-            chunks = bulk_chunks(args.corpus, args.index, args.batch_docs)
-            state = send_chunks(
-                iter(chunks), args.clients, send_bulk,
-                flush_every=args.flush_every,
-                flush=(lambda: request_json(
-                    args.host, port, "POST", f"/{args.index}/_flush",
-                    headers=headers)))
+        with BulkSender(args.host, port, timeout=300, headers=headers) as send_bulk:
+            if topology:
+                state, boundaries = feed_topology(args, topology, send_bulk)
+            else:
+                chunks = bulk_chunks(args.corpus, args.index, args.batch_docs)
+                state = send_chunks(
+                    iter(chunks), args.clients, send_bulk,
+                    flush_every=args.flush_every,
+                    flush=(lambda: request_json(
+                        args.host, port, "POST", f"/{args.index}/_flush",
+                        headers=headers)))
     finally:
         restore = {"refresh_interval": "1s"}
         if args.flush_every or topology:
