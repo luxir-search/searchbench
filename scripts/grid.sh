@@ -102,12 +102,13 @@ CONCURRENCY=8       # -C 32/64 for saturation runs (recorded in run_config, not 
 # on 100%/10, while server-bound cells moved at most 3%. The report marks any
 # cell whose client still ran near saturation.
 REPLAY_THREADS=${REPLAY_THREADS:-8}
-MAXPAR=0            # luxir max_parallel. 0 (default) = luxir's serving
-                    # default and the full-text campaigns' posture: serial,
-                    # inline on the connection thread (keep CONCURRENCY <=
-                    # luxir http threads); 1 = serial on the shared arena
-                    # (carries idle-arena churn on fast cells); -1 = the
-                    # parallel lane. In params: a luxir cell run under another
+MAXPAR=-2           # luxir max_parallel. -2 (default) = the full-text
+                    # campaigns' posture: serial, inline on the connection
+                    # thread (keep CONCURRENCY <= luxir http threads);
+                    # 0 = luxir's serving default, adaptive fan-out;
+                    # 1 = serial on the shared arena (carries idle-arena
+                    # churn on fast cells); -1 = publish every sibling.
+                    # In params: a luxir cell run under another
                     # value reports as approximate against this one.
 while getopts "e:g:d:l:s:c:w:C:P:R:W:r:t:x" opt; do
   case $opt in

@@ -699,7 +699,7 @@ class SearchbenchUnitTest(unittest.TestCase):
         for task, limit in (("HIGH_TERM_TOP_10", 10), ("HIGH_TERM_TOP_100", 100),
                             ("HIGH_TERM_COUNT", 0)):
             request = adapter.build(resolve(task, "exact"), item)
-            expected = {"query": "body:(the)", "limit": limit}
+            expected = {"query": "body:(the)", "limit": limit, "max_parallel": -2}
             if limit:
                 expected["fields"] = ["id"]
             else:
@@ -1153,6 +1153,14 @@ class SearchbenchUnitTest(unittest.TestCase):
                 self.assertEqual(body["sort"], [{"cat1m_s": "asc"}])
                 self.assertIs(body["track_total_hits"], False)
                 self.assertNotIn("aggs", body)
+
+    def test_luxir_requests_default_to_serial_inline(self):
+        luxir = make_adapter("luxir", "searchbench")
+        item = SimpleNamespace(text="", fields={})
+        for value, sent in ((None, -2), (-2, -2), (1, 1), (-1, -1), (0, None)):
+            params = resolve_grid_cell("facet", "99", "1M", "exact", *([] if value is None else [value]))
+            body = json.loads(luxir.build(params, item).body)
+            self.assertEqual(body.get("max_parallel"), sent)
 
     def test_comparability_ignores_only_inert_parameters(self):
         serial = resolve_grid_cell("facet", "99", "1M", "exact", 1)

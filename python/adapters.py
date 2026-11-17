@@ -477,15 +477,17 @@ class LuxirAdapter(BaseAdapter):
             top["ops"] = ops
         elif shape != "top_docs":
             raise ValueError(f"unknown shape {shape}")
-        if params.get("max_parallel"):
-            # Request-level intra-request parallelism cap (1 = serial on the
-            # shared arena, -1 = unlimited there; 0, luxir's inline-serial
-            # serving default since 2026-09-01, equals the wire default and is
-            # correctly elided by the truthy check).  REST adapters have no
-            # equivalent and ignore the param: ES is serial per shard
-            # natively; OS is serial under the exact-count posture baked at
-            # index creation.
-            top["max_parallel"] = params["max_parallel"]
+        # Request-level intra-request parallelism: -2 = serial inline on the
+        # connection thread, 1 = serial on the shared arena, -1 = publish
+        # every sibling, 0 = luxir's wire default, which fans out adaptively.
+        # The comparison posture is serial within the shard, so a task that
+        # does not choose a value runs -2; 0 is elided as the wire default.
+        # REST adapters have no equivalent and ignore the param: ES is serial
+        # per shard natively; OS is serial under the exact-count posture baked
+        # at index creation.
+        max_parallel = params.get("max_parallel", -2)
+        if max_parallel:
+            top["max_parallel"] = max_parallel
         return self.encode("POST", f"/collections/{self.collection}/_search", top,
                            params.get("name", shape), item.text)
 
