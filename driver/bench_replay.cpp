@@ -24,6 +24,7 @@
 #include <latch>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <numeric>
 #include <optional>
 #include <random>
@@ -74,6 +75,9 @@ struct Config {
   // whatever the first call touches, which is all a per-cell warmup is for
   // once the leg has already been warmed across every shape.
   std::uint64_t warmup_requests = 0;
+  // Every connection sends its own list of the workload once, in order.
+  bool lists = false;
+  std::string latencies_path;
   double timeout_s = 0.0;
   std::int64_t histogram_max_us = HISTOGRAM_MIN_MAX_US;
   pid_t server_pid = 0;
@@ -101,6 +105,8 @@ class Workload {
   std::size_t size_ = 0;
   std::vector<std::string> labels_;
   std::vector<Record> records_;
+  // Version 3: list i is records [list_starts_[i], list_starts_[i + 1]).
+  std::vector<std::uint64_t> list_starts_;
   bool has_expected_ = false;
 
  public:
@@ -139,6 +145,7 @@ class Workload {
 
   const std::vector<std::string>& labels() const { return labels_; }
   const std::vector<Record>& records() const { return records_; }
+  const std::vector<std::uint64_t>& list_starts() const { return list_starts_; }
   bool has_expected() const { return has_expected_; }
 
  private:
@@ -170,7 +177,7 @@ class Workload {
     std::uint32_t version = read<std::uint32_t>(cursor, end);
     std::uint32_t record_count = read<std::uint32_t>(cursor, end);
     std::uint16_t bucket_count = read<std::uint16_t>(cursor, end);
-    if (version != 1 && version != 2) {
+    if (version < 1 || version > 3) {
       throw std::runtime_error("unsupported workload version " + std::to_string(version));
     }
     has_expected_ = version == 2;
@@ -185,6 +192,20 @@ class Workload {
       }
       labels_.emplace_back((const char*)cursor, length);
       cursor += length;
+    }
+    if (version == 3) {
+      std::uint32_t list_count = read<std::uint32_t>(cursor, end);
+      list_starts_.push_back(0);
+      for (std::uint32_t list = 0; list < list_count; ++list) {
+        std::uint32_t length = read<std::uint32_t>(cursor, end);
+        if (length == 0) {
+          throw std::runtime_error("workload list is empty");
+        }
+        list_starts_.push_back(list_starts_.back() + length);
+      }
+      if (list_starts_.back() != record_count) {
+        throw std::runtime_error("workload lists do not add up to the records");
+      }
     }
     records_.reserve(record_count);
     for (std::uint32_t index = 0; index < record_count; ++index) {
@@ -325,6 +346,13 @@ struct Phase {
   // reports zero; with concurrency as the floor every client contributes one
   // sample no matter how slow the query is.
   std::uint64_t min_requests = 0;
+  // List mode: completed requests, and their number when the first connection
+  // ran out of requests. Until then every connection was busy, so throughput
+  // is taken from that part.
+  mutable std::atomic<std::uint64_t> completed{0};
+  mutable std::once_flag first_list_done;
+  mutable TimePoint first_done_at{};
+  mutable std::uint64_t completed_by_then = 0;
 };
 
 enum class ConnectionState {
@@ -489,19 +517,24 @@ class EventLoop {
   std::vector<std::uint64_t> successes_;
   std::vector<std::uint64_t> errors_;
   std::vector<ErrorSample> samples_;
+  // One slot for each record, shared by all loops: in list mode a record
+  // belongs to one connection. Empty unless --latencies is given.
+  std::vector<std::uint64_t>& latencies_ns_;
   const Phase* phase_ = nullptr;
   std::size_t active_ = 0;
 
  public:
   EventLoop(const Config& config, const Address& address, const Workload& workload,
-            const std::vector<std::uint32_t>& order, std::uint32_t first_connection,
+            const std::vector<std::uint32_t>& order,
+            std::vector<std::uint64_t>& latencies_ns, std::uint32_t first_connection,
             std::uint32_t connection_count)
       : config_(config),
         address_(address),
         workload_(workload),
         order_(order),
         successes_(workload.labels().size()),
-        errors_(workload.labels().size()) {
+        errors_(workload.labels().size()),
+        latencies_ns_(latencies_ns) {
     epoll_fd_ = epoll_create1(EPOLL_CLOEXEC);
     if (epoll_fd_ < 0) {
       throw std::runtime_error("epoll_create1: " + std::string(strerror(errno)));
@@ -550,7 +583,8 @@ class EventLoop {
       if (connection.state != ConnectionState::IDLE) {
         throw std::runtime_error("connection not idle at phase boundary");
       }
-      connection.cursor = connection.global_index;
+      connection.cursor = config_.lists ? workload_.list_starts()[connection.global_index]
+                                        : connection.global_index;
       if (assign_and_start(connection)) {
         ++active_;
       }
@@ -563,6 +597,9 @@ class EventLoop {
   bool recording() const { return phase_->kind == PhaseKind::MEASURED; }
 
   bool has_next(const Connection& connection, TimePoint now) const {
+    if (config_.lists) {
+      return connection.cursor < workload_.list_starts()[connection.global_index + 1];
+    }
     std::uint64_t started = phase_->started.load(std::memory_order_relaxed);
     if (phase_->max_requests > 0 && started >= phase_->max_requests) {
       return false;
@@ -588,7 +625,7 @@ class EventLoop {
     std::uint64_t position = phase_->duration_mode
                                  ? connection.cursor % order_.size()
                                  : connection.cursor;
-    connection.cursor += config_.concurrency;
+    connection.cursor += config_.lists ? 1 : config_.concurrency;
     connection.record = &workload_.records()[order_[(std::size_t)position]];
     connection.request_deadline =
         now + std::chrono::duration_cast<Clock::duration>(
@@ -699,8 +736,21 @@ class EventLoop {
   void finish_current(Connection& connection) {
     connection.record = nullptr;
     connection.state = ConnectionState::IDLE;
+    if (config_.lists) {
+      phase_->completed.fetch_add(1, std::memory_order_relaxed);
+    }
     if (!assign_and_start(connection)) {
-      --active_;
+      stop_connection();
+    }
+  }
+
+  void stop_connection() {
+    --active_;
+    if (config_.lists) {
+      std::call_once(phase_->first_list_done, [this]() {
+        phase_->first_done_at = Clock::now();
+        phase_->completed_by_then = phase_->completed.load(std::memory_order_relaxed);
+      });
     }
   }
 
@@ -821,11 +871,14 @@ class EventLoop {
       }
     }
     if (!failed && recording()) {
-      std::int64_t latency_us =
-          std::chrono::duration_cast<std::chrono::microseconds>(
-              Clock::now() - connection.request_started)
-              .count();
-      latency_us = std::max<std::int64_t>(1, latency_us);
+      auto latency = Clock::now() - connection.request_started;
+      std::int64_t latency_us = std::max<std::int64_t>(
+          1, std::chrono::duration_cast<std::chrono::microseconds>(latency).count());
+      if (!latencies_ns_.empty()) {
+        latencies_ns_[(std::size_t)(connection.record - workload_.records().data())] =
+            (std::uint64_t)std::max<std::int64_t>(
+                1, std::chrono::duration_cast<std::chrono::nanoseconds>(latency).count());
+      }
       histograms_[connection.record->bucket].record(latency_us);
       ++successes_[connection.record->bucket];
     }
@@ -945,7 +998,7 @@ class EventLoop {
       if (connection.state == ConnectionState::RETRY && now >= connection.retry_at) {
         connection.state = ConnectionState::IDLE;
         if (!assign_and_start(connection)) {
-          --active_;
+          stop_connection();
         }
       } else if (connection.record != nullptr
                  && connection.state != ConnectionState::IDLE
@@ -1005,6 +1058,8 @@ struct RepetitionResult {
   double server_cpu_s;
   double client_cpu_s;
   std::vector<BucketStats> buckets;
+  double all_busy_s;
+  std::uint64_t all_busy_requests;
 };
 
 // The warmup phase as it actually ran: it ends at whichever of --warmup-seconds
@@ -1105,6 +1160,10 @@ Config parse_args(int argc, char** argv) {
     } else if (option == "--repetitions") {
       config.repetitions = (std::uint32_t)parse_uint(
           require_value(argc, argv, index, option), option);
+    } else if (option == "--lists") {
+      config.lists = true;
+    } else if (option == "--latencies") {
+      config.latencies_path = require_value(argc, argv, index, option);
     } else if (option == "--order") {
       config.order = require_value(argc, argv, index, option);
     } else if (option == "--seed") {
@@ -1159,6 +1218,17 @@ Config parse_args(int argc, char** argv) {
   }
   if (config.order == "shuffle" && !config.seed.has_value()) {
     throw std::runtime_error("--seed is required for shuffle order");
+  }
+  if (config.lists
+      && (config.duration_s > 0.0 || config.warmup_s > 0.0 || config.max_requests > 0
+          || config.warmup_requests > 0 || config.repetitions != 1
+          || config.order != "seq")) {
+    throw std::runtime_error(
+        "--lists sends every request once: it needs --duration 0, --warmup-seconds 0, "
+        "--repetitions 1 and --order seq, without request bounds");
+  }
+  if (!config.latencies_path.empty() && !config.lists) {
+    throw std::runtime_error("--latencies needs --lists");
   }
   long double histogram_max_us =
       std::ceil((long double)config.timeout_s * 1'000'000.0L);
@@ -1367,7 +1437,11 @@ std::string result_json(const Config& config, const Workload& workload,
   } else {
     output << "null";
   }
-  output << ",\"timeout_s\":" << config.timeout_s << "},\"workload\":{\"record_count\":"
+  output << ",\"timeout_s\":" << config.timeout_s << '}';
+  if (config.lists) {
+    output << ",\"lists\":" << workload.list_starts().size() - 1;
+  }
+  output << ",\"workload\":{\"record_count\":"
          << workload.records().size() << ",\"buckets\":{";
   for (std::size_t bucket = 0; bucket < workload.labels().size(); ++bucket) {
     if (bucket != 0) {
@@ -1394,8 +1468,12 @@ std::string result_json(const Config& config, const Workload& workload,
            << ",\"elapsed_s\":" << repetition.elapsed_s << ",\"requests\":"
            << overall.requests << ",\"errors\":" << overall.errors
            << ",\"server_cpu_s\":" << repetition.server_cpu_s
-           << ",\"client_cpu_s\":" << repetition.client_cpu_s
-           << ",\"per_bucket\":";
+           << ",\"client_cpu_s\":" << repetition.client_cpu_s;
+    if (config.lists) {
+      output << ",\"all_busy\":{\"elapsed_s\":" << repetition.all_busy_s
+             << ",\"requests\":" << repetition.all_busy_requests << '}';
+    }
+    output << ",\"per_bucket\":";
     write_per_bucket(output, workload.labels(), repetition.buckets);
     output << ",\"overall\":";
     write_bucket(output, overall);
@@ -1425,6 +1503,14 @@ std::string result_json(const Config& config, const Workload& workload,
 
 int run(const Config& config) {
   Workload workload(config.workload_path);
+  if (config.lists != !workload.list_starts().empty()) {
+    throw std::runtime_error("--lists and a version 3 workload go together");
+  }
+  if (config.lists && workload.list_starts().size() - 1 != config.concurrency) {
+    throw std::runtime_error("the workload has "
+                             + std::to_string(workload.list_starts().size() - 1)
+                             + " lists; --concurrency must be the same");
+  }
   Address address = resolve_address(config);
   std::vector<std::uint32_t> order(workload.records().size());
   std::iota(order.begin(), order.end(), 0);
@@ -1433,6 +1519,8 @@ int run(const Config& config) {
     std::shuffle(order.begin(), order.end(), random);
   }
 
+  std::vector<std::uint64_t> latencies_ns(
+      config.latencies_path.empty() ? 0 : workload.records().size());
   std::vector<std::unique_ptr<EventLoop>> loops;
   loops.reserve(config.threads);
   std::uint32_t first_connection = 0;
@@ -1442,7 +1530,7 @@ int run(const Config& config) {
         config.concurrency / config.threads
         + (thread_index < config.concurrency % config.threads ? 1 : 0);
     loops.push_back(std::make_unique<EventLoop>(
-        config, address, workload, order, first_connection, count));
+        config, address, workload, order, latencies_ns, first_connection, count));
     first_connection += count;
   }
 
@@ -1555,7 +1643,9 @@ int run(const Config& config) {
       }
       repetitions.push_back(RepetitionResult{
           (int)repetition + 1, elapsed_s, cpu_s, client_cpu_s,
-          std::move(buckets)});
+          std::move(buckets),
+          std::chrono::duration<double>(phase.first_done_at - started).count(),
+          phase.completed_by_then});
     }
     stop_workers();
   } catch (...) {
@@ -1582,6 +1672,20 @@ int run(const Config& config) {
     throw std::runtime_error("write output " + config.out_path + " failed");
   }
   std::cout << json;
+  if (!config.latencies_path.empty()) {
+    std::ofstream latencies(config.latencies_path, std::ios::binary);
+    for (std::uint64_t value : latencies_ns) {
+      std::uint8_t bytes[8];
+      for (int byte = 0; byte < 8; ++byte) {
+        bytes[byte] = (std::uint8_t)(value >> (8 * byte));
+      }
+      latencies.write((const char*)bytes, sizeof(bytes));
+    }
+    latencies.close();
+    if (!latencies) {
+      throw std::runtime_error("write latencies " + config.latencies_path + " failed");
+    }
+  }
 
   std::uint64_t error_count = 0;
   for (const BucketStats& bucket : aggregate) {
