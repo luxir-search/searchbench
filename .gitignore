@@ -13,6 +13,8 @@ perf-*.data
 engines/cache/
 engines/opensearch-*
 engines/elasticsearch-*
+engines/meilisearch-*
+engines/typesense-*
 engines/*.log
 __pycache__/
 *.pyc

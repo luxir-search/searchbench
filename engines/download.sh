@@ -75,13 +75,46 @@ install_elasticsearch() {
   test -x "$target/bin/elasticsearch"
 }
 
+install_meilisearch() {
+  local version url archive checksum target
+  version=$(read_version meilisearch version)
+  url=$(read_version meilisearch url)
+  checksum=$(read_version meilisearch sha256)
+  archive="$CACHE_DIR/${url##*/}-$version"
+  target="$ENGINE_DIR/meilisearch-$version/bin"
+  download "$url" "$archive"
+  (cd "$CACHE_DIR" && sha256sum "${archive##*/}" > "${archive##*/}.sha256.local")
+  printf '%s  %s\n' "$checksum" "$archive" | sha256sum -c -
+  mkdir -p "$target"
+  install -m 755 "$archive" "$target/meilisearch"
+}
+
+install_typesense() (
+  local version url archive target expected unpacked
+  version=$(read_version typesense version)
+  url=$(read_version typesense url)
+  archive="$CACHE_DIR/${url##*/}"
+  target="$ENGINE_DIR/typesense-$version/bin"
+  download "$url" "$archive"
+  (cd "$CACHE_DIR" && sha256sum "${archive##*/}" > "${archive##*/}.sha256.local")
+  unpacked=$(mktemp -d "$CACHE_DIR/typesense-$version.XXXXXX")
+  trap 'rm -rf -- "$unpacked"' EXIT
+  tar -xzf "$archive" -C "$unpacked"
+  expected=$(awk 'NR == 1 { print $1 }' "$unpacked/typesense-server.md5.txt")
+  printf '%s  %s\n' "$expected" "$unpacked/typesense-server" | md5sum -c -
+  mkdir -p "$target"
+  install -m 755 "$unpacked/typesense-server" "$target/typesense-server"
+)
+
 case "${1:-all}" in
   opensearch) install_opensearch ;;
   elasticsearch) install_elasticsearch ;;
   all) install_opensearch; install_elasticsearch ;;
+  meilisearch) install_meilisearch ;;
+  typesense) install_typesense ;;
   # The newest official build of the next release (python/install_snapshot.py).
   opensearch-snapshot|elasticsearch-snapshot)
     PYTHONPATH="$ROOT/python" python3 "$ROOT/python/install_snapshot.py" "${1%-snapshot}" ;;
-  *) echo "usage: $0 [all|opensearch|elasticsearch|opensearch-snapshot|elasticsearch-snapshot]" >&2
+  *) echo "usage: $0 [all|opensearch|elasticsearch|opensearch-snapshot|elasticsearch-snapshot|meilisearch|typesense]" >&2
      exit 2 ;;
 esac

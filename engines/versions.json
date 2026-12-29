@@ -2,7 +2,9 @@
   "verified_at_utc": "2026-10-22T21:54:32Z",
   "verification_sources": {
     "opensearch": "https://github.com/opensearch-project/OpenSearch/releases/tag/3.8.0",
-    "elasticsearch": "https://github.com/elastic/elasticsearch/releases/tag/v9.5.5"
+    "elasticsearch": "https://github.com/elastic/elasticsearch/releases/tag/v9.5.5",
+    "meilisearch": "https://github.com/meilisearch/meilisearch/releases/expanded_assets/v1.60.2",
+    "typesense": "https://typesense.org/docs/guide/install-typesense.html"
   },
   "opensearch": {
     "version": "3.8.0",
@@ -39,6 +41,21 @@
       "package": "elasticsearch-9.7.0-SNAPSHOT-linux-x86_64.tar.gz",
       "verification": "published SHA-512 sidecar; the server jar's commit must match the build manifest's"
     }
+  },
+  "meilisearch": {
+    "version": "1.60.2",
+    "distribution": "official Linux amd64 community binary",
+    "license": "MIT",
+    "url": "https://github.com/meilisearch/meilisearch/releases/download/v1.60.2/meilisearch-linux-amd64",
+    "sha256": "81c44a22db2181fe85df5374ebf3869dc48fc2d04783fae3d170b25d1fab9f0d",
+    "verification": "GitHub release asset SHA-256, checked by download.sh"
+  },
+  "typesense": {
+    "version": "30.2",
+    "distribution": "official Linux amd64 server tarball",
+    "license": "GPL-3.0",
+    "url": "https://dl.typesense.org/releases/30.2/typesense-server-30.2-linux-amd64.tar.gz",
+    "verification": "bundled binary MD5 for extraction integrity; local archive SHA-256 recorded on download"
   },
   "notes": [
     "OpenSearch signing-key fingerprint was verified against the official key endpoint after its post-2025 rotation.",

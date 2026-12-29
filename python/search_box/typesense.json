@@ -1,0 +1,25 @@
+{
+  "version_path": "/debug",
+  "headers": {"X-TYPESENSE-API-KEY": "local-benchmark-key"},
+  "search_overrides": {"cached": {"use_cache": "true"}},
+  "documented": {
+    "index": {
+      "name": "books", "default_sorting_field": "views",
+      "fields": [{"name": "title", "type": "string"}, {"name": "author", "type": "string[]"}, {"name": "subjects", "type": "string[]"}, {"name": "views", "type": "int32"}]
+    },
+    "search": {"q": "", "query_by": "title,author,subjects", "sort_by": "_text_match:desc,views:desc",
+               "per_page": 10, "include_fields": "id", "highlight_fields": "none", "highlight_full_fields": "none", "prefix": "true"},
+    "finished": {"prefix": "false"}
+  },
+  "tuned": {
+    "index": {
+      "name": "books", "default_sorting_field": "views",
+      "fields": [{"name": "title", "type": "string"}, {"name": "author", "type": "string[]"}, {"name": "subjects", "type": "string[]"}, {"name": "views", "type": "int32"}]
+    },
+    "search": {"q": "", "query_by": "title,author,subjects", "sort_by": "_text_match:desc,views:desc",
+               "per_page": 10, "include_fields": "id", "highlight_fields": "none", "highlight_full_fields": "none", "prefix": "true",
+               "text_match_type": "max_weight", "typo_tokens_threshold": 100, "drop_tokens_threshold": 100,
+               "prioritize_token_position": "true", "prioritize_num_matching_fields": "false", "split_join_tokens": "always"},
+    "finished": {"prefix": "false"}
+  }
+}

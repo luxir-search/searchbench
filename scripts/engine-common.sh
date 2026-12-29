@@ -277,19 +277,42 @@ engine_port() {
     luxir) echo 9400 ;;
     opensearch) echo 9201 ;;
     elasticsearch) echo 9202 ;;
+    meilisearch) echo 9203 ;;
+    typesense) echo 9204 ;;
     *) echo "unknown engine: $1" >&2; return 1 ;;
   esac
 }
 
 engine_process() {
   case "$1" in
-    luxir|opensearch|elasticsearch) echo "$1" ;;
+    luxir|opensearch|elasticsearch|meilisearch|typesense) echo "$1" ;;
     *) echo "unknown engine: $1" >&2; return 1 ;;
   esac
 }
 
 engine_pidfile() {
   echo "$ROOT/run/$(engine_process "$1").pid"
+}
+
+start_native_engine() {
+  local engine=$1 bin=$2 pidfile log port pid
+  shift 2
+  pidfile=$(engine_pidfile "$engine")
+  log=${SEARCHBENCH_SERVER_LOG:-$ROOT/logs/$engine.log}
+  port=$(engine_port "$engine")
+  [[ -x "$bin" ]] || { echo "missing executable: $bin" >&2; return 1; }
+  [[ ! -f "$pidfile" ]] || { echo "pidfile already exists: $pidfile" >&2; return 1; }
+  mkdir -p "$(dirname "$pidfile")" "$(dirname "$log")"
+  raise_nofile_limit
+  taskset -c "$SERVER_CORES" "$bin" "$@" >"$log" 2>&1 &
+  pid=$!
+  echo "$pid" > "$pidfile"
+  if ! wait_ready "http://127.0.0.1:$port/health" "$pid"; then
+    tail -100 "$log" >&2 || true
+    stop_pidfile "$pidfile" >&2
+    return 1
+  fi
+  echo "$pid"
 }
 
 archive_existing() {
@@ -412,18 +435,31 @@ stop_pidfile() {
   local pidfile=$1 pid
   [[ -f "$pidfile" ]] || return 0
   pid=$(cat "$pidfile")
-  if kill -0 "$pid" 2>/dev/null; then
-    kill "$pid"
+  if live_pid "$pid"; then
+    kill "$pid" 2>/dev/null || ! live_pid "$pid" || return 1
     for _ in $(seq 1 120); do
-      kill -0 "$pid" 2>/dev/null || break
+      live_pid "$pid" || break
       sleep 0.5
     done
-    if kill -0 "$pid" 2>/dev/null; then
+    if live_pid "$pid"; then
       echo "process $pid ignored SIGTERM for 60s; sending SIGKILL" >&2
-      kill -9 "$pid" 2>/dev/null
+      kill -9 "$pid" 2>/dev/null || ! live_pid "$pid" || return 1
+      for _ in $(seq 1 20); do
+        live_pid "$pid" || break
+        sleep 0.1
+      done
+      if live_pid "$pid"; then
+        echo "process $pid is still running" >&2
+        return 1
+      fi
     fi
   fi
   archive_existing "$pidfile"
+}
+
+live_pid() {
+  local stat
+  stat=$(ps -o stat= -p "$1") && [[ "$stat" != Z* ]]
 }
 
 # Query/filter-cache posture: SEARCHBENCH_QUERY_CACHE=off|on, default off.

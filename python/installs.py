@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_ENV = {"opensearch": "OPENSEARCH_BUILD", "elasticsearch": "ELASTICSEARCH_BUILD"}
+NATIVE_BINARIES = {"meilisearch": "meilisearch", "typesense": "typesense-server"}
 PROVENANCE_FILE = "searchbench-build.json"
 
 
@@ -28,7 +29,7 @@ def load_versions(root=ROOT):
 
 def selected_build(engine):
     """The build name selected for ENGINE, or None for the pinned release."""
-    return os.environ.get(BUILD_ENV[engine]) or None
+    return os.environ.get(BUILD_ENV.get(engine, "")) or None
 
 
 def engine_install(engine, root=ROOT, versions=None):
@@ -96,11 +97,16 @@ def check_served_version(engine, install, served):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("query", choices=("home",))
-    parser.add_argument("engine", choices=tuple(BUILD_ENV))
+    parser.add_argument("query", choices=("home", "binary"))
+    parser.add_argument("engine", choices=(*BUILD_ENV, *NATIVE_BINARIES))
     args = parser.parse_args()
     try:
-        print(engine_install(args.engine)["home"])
+        home = engine_install(args.engine)["home"]
+        if args.query == "home":
+            print(home)
+        else:
+            print(os.environ.get(args.engine.upper() + "_BIN") or
+                  home / "bin" / NATIVE_BINARIES.get(args.engine, args.engine))
     except RuntimeError as error:
         raise SystemExit(str(error)) from None
 

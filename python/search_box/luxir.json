@@ -1,0 +1,12 @@
+{
+  "version_path": "/",
+  "search_overrides": {"inline": {"max_parallel": -2}},
+  "documented": {
+    "index": {},
+    "search": {
+      "query": {"instant_query": {"q": "", "fields": ["title_name", "author_names", "subjects_names"], "popularity": {"field": "views_i", "reference": 20000}}},
+      "fields": ["id"], "limit": 10, "count_limit": -2
+    },
+    "finished": {"prefix": false}
+  }
+}

@@ -1,12 +1,13 @@
 # Searchbench
 
 Searchbench is the benchmark suite used to drive Luxir development.
-OpenSearch and Elasticsearch are included as reference implementations; they
-are the only comparison engines in scope.
+OpenSearch and Elasticsearch are the references for the standard full-text
+benchmark. Meilisearch and Typesense join Luxir in the search box workload.
 
-The harness runs every engine through the same native HTTP replay driver,
-validates responses before timing, separates client and server CPU sets, and
-records result provenance.
+The harness uses the same native HTTP replay driver across engines, separates
+client and server CPU sets, and records result provenance. The standard
+full-text benchmark validates responses before timing. Search box runs
+known-title relevance after the measured replays.
 
 ## Quick start
 
@@ -356,6 +357,8 @@ also ignored local artifacts.
 
 ## Benchmark definitions
 
+- [Search box](docs/search-box-benchmark.md) covers book-title autocomplete,
+  finished queries, typing mistakes, and known-title relevance.
 - [`docs/vector-benchmark.md`](docs/vector-benchmark.md) defines the Luxir
   Cohere vector feed, one-segment kNN, recall, and binary A/B workload.
 

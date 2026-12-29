@@ -51,6 +51,7 @@ STARTUP_ENV_NAMES = frozenset({
     "LD_PRELOAD", "LD_LIBRARY_PATH", "GLIBC_TUNABLES",
     "MALLOC_ARENA_MAX", "MALLOC_CONF",
     "LUXIR_BIN", "LUXIR_REPO", "LUXIR_EXTRA_ARGS",
+    "MEILISEARCH_BIN", "TYPESENSE_BIN",
     "ES_EXTRA_ARGS", "OPENSEARCH_EXTRA_ARGS", "SEARCHBENCH_HEAP",
 })
 STARTUP_ENV_PREFIXES = ("OMP_", "TBB_")
@@ -160,7 +161,7 @@ async def run_fixed(host, port, timeout, concurrency, adapter, workload, validat
     return latencies, errors, counts, time.perf_counter() - started, responses
 
 
-def materialize_workload(workload, adapter, host, port, blob_path):
+def materialize_workload(workload, adapter, host, port, blob_path, *, list_lengths=None):
     """Write fully formed wire requests to an mmap-friendly SBWL blob.
 
     The blob holds opaque length-prefixed HTTP/1.1 requests.
@@ -179,16 +180,27 @@ def materialize_workload(workload, adapter, host, port, blob_path):
         raise ValueError("workload must have 1..65535 distinct buckets")
     if not workload or len(workload) > 0xffffffff:
         raise ValueError("workload must have 1..4294967295 records")
+    expected_responses = hasattr(adapter, "expected_response")
+    version = 2 if expected_responses else 1
+    if list_lengths is not None:
+        if (not list_lengths or min(list_lengths) <= 0
+                or sum(list_lengths) != len(workload)):
+            raise ValueError("list lengths must partition the workload into nonempty lists")
+        if expected_responses:
+            raise ValueError("list workloads do not support expected-response markers")
+        version = 3
 
     representative_requests = {}
     with open(blob_path, "wb") as destination:
-        destination.write(struct.pack("<4sIIH", b"SBWL",
-                                      2 if hasattr(adapter, "expected_response") else 1,
-                                      len(workload), len(labels)))
+        destination.write(struct.pack("<4sIIH", b"SBWL", version, len(workload), len(labels)))
         for label in labels:
             encoded = label.encode("utf-8")
             destination.write(struct.pack("<H", len(encoded)))
             destination.write(encoded)
+        if list_lengths is not None:
+            destination.write(struct.pack("<I", len(list_lengths)))
+            for length in list_lengths:
+                destination.write(struct.pack("<I", length))
         for entry, item in workload:
             request = adapter.build(entry, item)
             wire = adapter.wire_bytes(request, host, port)
@@ -199,7 +211,7 @@ def materialize_workload(workload, adapter, host, port, blob_path):
                     request, wire, entry)
             destination.write(struct.pack("<IH", len(wire), bucket_ids[entry["name"]]))
             destination.write(wire)
-            if hasattr(adapter, "expected_response"):
+            if expected_responses:
                 expected = adapter.expected_response(entry, item)
                 destination.write(struct.pack("<I", len(expected)))
                 destination.write(expected)
@@ -243,33 +255,41 @@ def add_client_cpu(result, cpu_seconds):
         }
 
 
-def run_replay(root, args, adapter, shape, blob_path, driver_output):
+def replay_binary(root):
     binary = Path(os.environ.get(
         "SEARCHBENCH_DRIVER", root / "driver" / "build" / "bench_replay"))
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise RuntimeError(
             f"C++ replay driver is not executable: {binary}; build driver/bench_replay first")
-    executable = source_file_config(binary.resolve())
+    return binary.resolve()
+
+
+def run_replay(root, args, adapter, shape, blob_path, driver_output, *,
+               lists=False, latencies=None, executable=None):
+    executable = executable or source_file_config(replay_binary(root))
     command = [
-        str(binary),
+        executable["path"],
         "--workload", str(blob_path),
         "--host", args.host,
         "--port", str(args.port),
         "--concurrency", str(args.concurrency),
         "--threads", str(args.threads),
         "--client-cores", args.client_cores,
-        "--duration", str(args.duration),
-        "--repetitions", str(args.repetitions),
-        "--order", args.order,
-        "--warmup-seconds", str(args.warmup_seconds),
-        "--max-requests", str(args.max_requests),
-        "--warmup-requests", str(args.warmup_requests),
         "--timeout", str(args.timeout),
         "--server-pid", str(args.server_pid),
         "--out", str(driver_output),
     ] + adapter.replay_args()
-    if args.seed is not None:
-        command += ["--seed", str(args.seed)]
+    if lists:
+        command += ["--lists", "--repetitions", "1", "--warmup-seconds", "0"]
+        if latencies is not None:
+            command += ["--latencies", str(latencies)]
+    else:
+        command += ["--duration", str(args.duration), "--repetitions", str(args.repetitions),
+                    "--order", args.order, "--warmup-seconds", str(args.warmup_seconds),
+                    "--max-requests", str(args.max_requests),
+                    "--warmup-requests", str(args.warmup_requests)]
+        if args.seed is not None:
+            command += ["--seed", str(args.seed)]
     for kind, marker in adapter.fail_rules(shape):
         try:
             text = marker.decode("ascii")

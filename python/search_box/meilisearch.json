@@ -1,0 +1,21 @@
+{
+  "version_path": "/version",
+  "headers": {"Authorization": "Bearer local-benchmark-key"},
+  "documented": {
+    "index": {
+      "searchableAttributes": ["title", "author", "subjects"],
+      "rankingRules": ["words", "typo", "proximity", "attributeRank", "sort", "wordPosition", "exactness", "views:desc"]
+    },
+    "search": {"q": "", "limit": 10, "attributesToRetrieve": ["id"]},
+    "finished_suffix": " "
+  },
+  "tuned": {
+    "index": {
+      "searchableAttributes": ["title", "author", "subjects"],
+      "rankingRules": ["words", "typo", "attributeRank", "proximity", "exactness", "sort", "wordPosition", "views:desc"],
+      "typoTolerance": {"enabled": true, "minWordSizeForTypos": {"oneTypo": 3, "twoTypos": 6}}
+    },
+    "search": {"q": "", "limit": 10, "attributesToRetrieve": ["id"], "matchingStrategy": "frequency"},
+    "finished_suffix": " "
+  }
+}

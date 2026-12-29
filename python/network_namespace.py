@@ -10,7 +10,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-ENGINES = ("luxir", "opensearch", "elasticsearch")
+ENGINES = ("luxir", "opensearch", "elasticsearch", "meilisearch", "typesense")
 
 
 def network_namespace(pid="self"):

@@ -11,10 +11,30 @@ must use the same setting.
 import csv
 import http.client
 import json
+import os
 import threading
 import time
 
 ALLOCATOR_FIELDS = ("allocated", "active", "resident")
+RSS_FIELDS = ("VmRSS", "RssAnon", "RssFile", "RssShmem")
+
+
+def process_cpu_s(pid):
+    with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as source:
+        fields = source.read().rpartition(")")[2].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
+def process_rss_kb(pid):
+    values = {}
+    with open(f"/proc/{pid}/status", encoding="ascii") as status:
+        for line in status:
+            key, _, rest = line.partition(":")
+            if key in RSS_FIELDS:
+                values[key] = int(rest.split()[0])
+    if "VmRSS" not in values:
+        raise RuntimeError(f"process {pid} has no resident memory data")
+    return values
 
 
 class ProcSampler:
@@ -26,6 +46,7 @@ class ProcSampler:
         self.thread = None
         self.peak_vmrss_kb = 0
         self.peak_rssanon_kb = 0
+        self.peak_rss_kb = None
         self.samples = 0
         self.error = None
 
@@ -40,6 +61,7 @@ class ProcSampler:
         return {"pid": self.pid, "interval_ms": int(self.interval * 1000),
                 "samples": self.samples, "peak_vmrss_kb": self.peak_vmrss_kb,
                 "peak_rssanon_kb": self.peak_rssanon_kb, "timeline_csv": self.output_path,
+                "peak_rss_kb": self.peak_rss_kb,
                 "error": self.error}
 
     def _run(self):
@@ -47,20 +69,18 @@ class ProcSampler:
         try:
             with open(self.output_path, "w", newline="", encoding="utf-8") as output:
                 writer = csv.writer(output)
-                writer.writerow(("elapsed_s", "epoch_s", "VmRSS_kb", "RssAnon_kb"))
+                writer.writerow(("elapsed_s", "epoch_s", *(f"{key}_kb" for key in RSS_FIELDS)))
                 while not self.stop_event.is_set():
-                    values = {}
-                    with open(f"/proc/{self.pid}/status", encoding="ascii") as status:
-                        for line in status:
-                            if line.startswith(("VmRSS:", "RssAnon:")):
-                                key, rest = line.split(":", 1)
-                                values[key] = int(rest.split()[0])
-                    vmrss = values.get("VmRSS", 0)
+                    values = process_rss_kb(self.pid)
+                    vmrss = values["VmRSS"]
                     rssanon = values.get("RssAnon", 0)
+                    if self.peak_rss_kb is None or vmrss > self.peak_vmrss_kb:
+                        self.peak_rss_kb = values
                     self.peak_vmrss_kb = max(self.peak_vmrss_kb, vmrss)
                     self.peak_rssanon_kb = max(self.peak_rssanon_kb, rssanon)
                     self.samples += 1
-                    writer.writerow((f"{time.monotonic() - started:.6f}", f"{time.time():.6f}", vmrss, rssanon))
+                    writer.writerow((f"{time.monotonic() - started:.6f}", f"{time.time():.6f}",
+                                     *(values.get(key) for key in RSS_FIELDS)))
                     output.flush()
                     self.stop_event.wait(self.interval)
         except Exception as error:
