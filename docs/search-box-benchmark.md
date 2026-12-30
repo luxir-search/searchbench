@@ -121,7 +121,8 @@ kind, and number of non-space keys typed (1, 2, 3, or 4+).
   attempt cover the whole replay. The successful throughput column is
   available for cells with zero replay failures.
 - Peak RSS is the highest observed total in 100 ms process samples, with
-  anonymous, file and shared memory from the same sample. Rested RSS and
+  anonymous, file and shared memory from the same sample. Indexing ends for
+  it when the server is quiet after the load. Rested RSS and
   allocated index file bytes are measured after 60 seconds of rest.
   A full Luxir row then records the c32/t4 health control on the same server.
 - Relevance runs after all performance measurements. It sends each distinct

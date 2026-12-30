@@ -1,5 +1,6 @@
 """Render native replay timing, untimed relevance, and resources as Markdown."""
 from collections import Counter, defaultdict
+import csv
 from html import escape
 from itertools import groupby
 import math
@@ -193,6 +194,21 @@ def header(out, manifests):
     print("**Versions** " + ", ".join(dict.fromkeys(versions)) + "\n", file=out)
 
 
+def peaks(path, meta):
+    """The highest memory until the server was quiet after loading, and from then on."""
+    if not path.exists() or "quiet_s" not in meta:
+        return DASH, DASH
+    split = meta["load"]["seconds"] + meta["quiet_s"]
+    highest = [None, None]
+    with path.open(encoding="ascii") as rows:
+        for row in csv.DictReader(rows):
+            kib = {name: int(row[name + "_kb"]) for name in ("VmRSS", "RssAnon", "RssFile", "RssShmem")}
+            part = float(row["elapsed_s"]) >= split
+            if not highest[part] or kib["VmRSS"] > highest[part]["VmRSS"]:
+                highest[part] = kib
+    return tuple(rss({"peak": kib}, "peak") if kib else DASH for kib in highest)
+
+
 def render(directory, out, corpus=None):
     files = sorted(directory.glob("*/run.json"))
     if not files:
@@ -220,7 +236,7 @@ def render(directory, out, corpus=None):
         disk = f"{meta['disk_bytes'] / 1e6:.1f}" if "disk_bytes" in meta else DASH
         last = {True: "yes", False: "no"}.get(load.get("last_visible"), DASH)
         resources.append((label, f"{load.get('loaded', DASH)} / {load['expected']}", last, elapsed, compact, cpu,
-                          quiet, rss(meta, "peak_kib"), rss(meta, "idle_kib"), disk, starts(path.with_name("restart.json"))))
+                          quiet, *peaks(path.with_name("memory.csv"), meta), rss(meta, "idle_kib"), disk, starts(path.with_name("restart.json"))))
 
     header(out, manifests)
     if tables["latency"]:
@@ -245,7 +261,7 @@ def render(directory, out, corpus=None):
            ("Run", "Mistake"), tables["mistyped"])
     table(out, "Resources (MB, RSS total / anonymous / file / shared)",
           ("Run", "Loaded / expected", "Last visible", "Load s", "Compact s", "Load CPU s",
-           "Quiet wait s", "Peak RSS", "Rested RSS", "Disk", "Restart s"),
+           "Quiet wait s", "Peak RSS indexing", "Peak RSS searching", "Rested RSS", "Disk", "Restart s"),
           resources)
     if examples:
         show_examples(out, corpus, examples)
